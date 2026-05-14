@@ -1,0 +1,1766 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiniMind Pretrain 代码阅读与 Pipeline 作业</title>
+  <style>
+    :root {
+      --bg: #eef3f8;
+      --paper: #ffffff;
+      --ink: #172033;
+      --muted: #627084;
+      --line: #d8e0ea;
+      --soft: #f6f8fb;
+      --blue: #164f97;
+      --orange: #f08a24;
+      --red: #c70000;
+      --green: #19734e;
+      --purple: #5a45a5;
+      --cyan: #0f7185;
+      --shadow: 0 22px 60px rgba(31, 47, 75, 0.13);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 20% 0%, rgba(22, 79, 151, 0.10), transparent 32%),
+        radial-gradient(circle at 90% 20%, rgba(199, 0, 0, 0.07), transparent 28%),
+        var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+        "Microsoft YaHei", Arial, sans-serif;
+      line-height: 1.72;
+    }
+
+    .page {
+      width: min(1220px, calc(100% - 36px));
+      margin: 28px auto;
+      padding: 42px 50px 58px;
+      background: var(--paper);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .top-rule {
+      width: 72%;
+      height: 4px;
+      margin-bottom: 34px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #b20d1e, rgba(178, 13, 30, 0));
+    }
+
+    header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 22px;
+      align-items: start;
+      margin-bottom: 28px;
+    }
+
+    h1,
+    h2,
+    h3 {
+      line-height: 1.28;
+      letter-spacing: 0;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 34px;
+    }
+
+    h2 {
+      margin: 46px 0 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      font-size: 25px;
+    }
+
+    h3 {
+      margin: 28px 0 12px;
+      font-size: 19px;
+    }
+
+    p {
+      margin: 10px 0;
+    }
+
+    code,
+    pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+        "Liberation Mono", "Courier New", monospace;
+    }
+
+    code {
+      padding: 2px 5px;
+      background: #edf2f7;
+      border-radius: 5px;
+      color: #273247;
+      font-size: 0.94em;
+    }
+
+    pre {
+      margin: 14px 0;
+      padding: 17px 19px;
+      overflow: auto;
+      background: #f4f6f9;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      color: #2b3141;
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    pre code {
+      padding: 0;
+      background: transparent;
+      color: inherit;
+    }
+
+    .subtitle {
+      max-width: 820px;
+      color: var(--muted);
+      font-size: 17px;
+    }
+
+    .status-card {
+      min-width: 210px;
+      padding: 16px 18px;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+
+    .status-card strong {
+      display: block;
+      margin-bottom: 7px;
+      color: var(--blue);
+    }
+
+    .status-card span {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .task-list {
+      display: grid;
+      gap: 18px;
+      margin: 28px 0 36px;
+    }
+
+    .task {
+      display: grid;
+      grid-template-columns: 48px 1fr auto;
+      gap: 18px;
+      align-items: center;
+      padding: 14px 16px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .task.dim {
+      background: #fafbfc;
+      color: #7a8494;
+    }
+
+    .badge {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: #fff;
+      font-weight: 800;
+    }
+
+    .badge.blue { background: var(--blue); }
+    .badge.orange { background: var(--orange); }
+    .badge.red { background: var(--red); }
+
+    .task-title {
+      font-size: 21px;
+      font-weight: 760;
+    }
+
+    .pill {
+      padding: 5px 10px;
+      color: var(--muted);
+      background: #edf2f7;
+      border-radius: 999px;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .pill.done {
+      color: #fff;
+      background: var(--red);
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+
+    .card {
+      padding: 18px 20px;
+      background: var(--soft);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    .card h3 {
+      margin-top: 0;
+    }
+
+    .note {
+      padding: 16px 18px;
+      margin: 16px 0;
+      border-left: 5px solid var(--blue);
+      border-radius: 10px;
+      background: #f2f7fd;
+    }
+
+    .answer {
+      padding: 16px 18px;
+      margin: 16px 0;
+      color: #7c0808;
+      border-left: 5px solid var(--red);
+      border-radius: 10px;
+      background: #fff5f5;
+      font-weight: 700;
+    }
+
+    .figure {
+      margin: 18px 0 20px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+
+    .caption {
+      margin: 10px 4px 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.55;
+    }
+
+    .metric-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .metric {
+      padding: 14px 15px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8fafc;
+    }
+
+    .metric strong {
+      display: block;
+      color: var(--blue);
+      font-size: 20px;
+      line-height: 1.25;
+    }
+
+    .metric span {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .shape-table {
+      width: 100%;
+      margin: 14px 0 18px;
+      border-collapse: collapse;
+      font-size: 15px;
+    }
+
+    .shape-table th,
+    .shape-table td {
+      padding: 12px 13px;
+      border: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    .shape-table th {
+      background: #edf2f8;
+      text-align: left;
+    }
+
+    .token-demo {
+      display: grid;
+      gap: 10px;
+      margin: 16px 0;
+    }
+
+    .token-row {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .token-label {
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .tokens {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .tok {
+      padding: 6px 9px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 13px;
+    }
+
+    .tok.special {
+      color: #fff;
+      background: var(--blue);
+      border-color: var(--blue);
+    }
+
+    .tok.pad {
+      color: #526070;
+      background: #e7ebf0;
+    }
+
+    .tok.ignore {
+      color: #fff;
+      background: var(--red);
+      border-color: var(--red);
+    }
+
+    .pipeline-shell {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background:
+        linear-gradient(180deg, rgba(246, 248, 251, 0.92), rgba(255, 255, 255, 0.96)),
+        #fff;
+    }
+
+    .pipeline-title {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+      align-items: baseline;
+    }
+
+    .pipeline-title strong {
+      font-size: 19px;
+    }
+
+    .pipeline-title span {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      align-items: stretch;
+    }
+
+    .flow-card {
+      position: relative;
+      min-height: 165px;
+      padding: 17px 16px 16px;
+      border: 2px solid var(--line);
+      border-radius: 14px;
+      background: #fff;
+      box-shadow: 0 10px 24px rgba(30, 45, 70, 0.07);
+    }
+
+    .flow-card::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      right: -16px;
+      width: 16px;
+      height: 2px;
+      background: var(--line);
+    }
+
+    .flow-card:nth-child(4)::after,
+    .flow-card:nth-child(8)::after {
+      display: none;
+    }
+
+    .flow-card.data { border-color: var(--blue); }
+    .flow-card.batch { border-color: var(--cyan); }
+    .flow-card.model { border-color: var(--purple); }
+    .flow-card.loss { border-color: var(--red); }
+    .flow-card.update { border-color: var(--green); }
+
+    .step-no {
+      display: inline-grid;
+      place-items: center;
+      width: 28px;
+      height: 28px;
+      margin-bottom: 10px;
+      border-radius: 50%;
+      color: #fff;
+      background: var(--ink);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .data .step-no { background: var(--blue); }
+    .batch .step-no { background: var(--cyan); }
+    .model .step-no { background: var(--purple); }
+    .loss .step-no { background: var(--red); }
+    .update .step-no { background: var(--green); }
+
+    .flow-card h3 {
+      margin: 0 0 8px;
+      font-size: 17px;
+    }
+
+    .flow-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.58;
+    }
+
+    .flow-meta {
+      display: inline-block;
+      margin-top: 10px;
+      padding: 4px 8px;
+      color: #334054;
+      background: #f1f4f8;
+      border-radius: 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+    }
+
+    .mini-map {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 14px;
+      align-items: center;
+      margin: 18px 0;
+    }
+
+    .mini-map .box {
+      padding: 15px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+    }
+
+    .mini-map .arrow {
+      color: var(--muted);
+      font-size: 24px;
+      font-weight: 800;
+    }
+
+    .small {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .compare-block {
+      margin: 18px 0 24px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fff;
+    }
+
+    .prompt {
+      padding: 11px 13px;
+      margin: 12px 0;
+      border-left: 4px solid var(--purple);
+      border-radius: 8px;
+      background: #f5f3fb;
+      font-weight: 700;
+    }
+
+    .response-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin: 12px 0;
+    }
+
+    .response-box {
+      padding: 14px 15px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8fafc;
+    }
+
+    .response-box strong {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--blue);
+    }
+
+    .response-box p {
+      margin: 0;
+      font-size: 14px;
+      line-height: 1.65;
+    }
+
+    .response-box .answer-text {
+      white-space: pre-wrap;
+    }
+
+    .response-box.after {
+      border-color: #c8dfd5;
+      background: #f3faf7;
+    }
+
+    .response-box.after strong {
+      color: var(--green);
+    }
+
+    .observation {
+      padding: 12px 14px;
+      margin-top: 12px;
+      border-radius: 9px;
+      background: #fff8ed;
+      border: 1px solid #f3d4aa;
+      color: #69410b;
+      font-size: 14px;
+    }
+
+    .footer {
+      margin-top: 42px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    @media (max-width: 980px) {
+      .page {
+        width: min(100% - 18px, 1220px);
+        padding: 28px 20px 38px;
+      }
+
+      header,
+      .grid-2,
+      .grid-3,
+      .metric-grid,
+      .flow,
+      .response-pair,
+      .mini-map {
+        grid-template-columns: 1fr;
+      }
+
+      .task {
+        grid-template-columns: 42px 1fr;
+      }
+
+      .task .pill {
+        grid-column: 2;
+        width: fit-content;
+      }
+
+      .flow-card::after {
+        display: none;
+      }
+
+      .token-row {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <div class="top-rule"></div>
+
+    <header>
+      <div>
+        <h1>MiniMind Pretrain 代码阅读与复现</h1>
+        <div class="note">
+        说明：本次报告利用了 ChatGPT 辅助整理内容并生成 HTML 格式，之后再将 HTML 页面转换为 PDF 格式提交。
+        </div>
+        <p class="subtitle">
+          本报告记录小规模 Pretrain 的真实训练日志、一个 batch 的打印与解释，并结合代码说明文本如何变成 input_ids / labels、loss 在哪里计算、参数在哪里更新。
+        </p>
+      </div>
+    </header>
+
+
+    <section>
+      <h2>任务 1：跑通一个小规模 Pretrain</h2>
+      <p>
+        本次小规模预训练已经完整跑通，日志保存在
+        <code>logs/pretrain_20260513_205354.log</code>。根据输出的训练日志可以看出模型的参数量约为
+        <code>63.91M</code>，使用项目默认参数共训练了
+        <code>2</code> 个 epoch，每个 epoch 有 <code>39695</code> 个 step。
+      </p>
+      <pre><code>Model Params: 63.91M
+Trainable Params: 63.912M
+Epoch:[1/2](100/39695), loss: 7.5220, logits_loss: 7.5220, aux_loss: 0.0000, lr: 0.00050000
+...
+Epoch:[2/2](39695/39695), loss: 1.6394, logits_loss: 1.6394, aux_loss: 0.0000, lr: 0.00005000</code></pre>
+
+      <div class="metric-grid">
+        <div class="metric">
+          <strong>7.5220 → 1.6394</strong>
+          <span>日志中首个 loss 到最终 loss</span>
+        </div>
+        <div class="metric">
+          <strong>1.6280</strong>
+          <span>日志中的最低 loss</span>
+        </div>
+        <div class="metric">
+          <strong>79390</strong>
+          <span>2 个 epoch 的总 global step</span>
+        </div>
+      </div>
+
+      <div class="figure">
+        <img src="images/homework_pretrain_loss_curve.png" alt="MiniMind pretrain loss curve" />
+        <p class="caption">
+          图 1：根据训练日志 <code>loss</code> 绘制，展示 loss 随训练 step 的变化。
+          由于训练脚本默认
+          <code>log_interval=100</code>，所以第一条 loss 记录从 step 100 开始。
+        </p>
+      </div>
+
+      <p>
+        从曲线可以看到，训练前期 loss 从 7.5 左右快速下降，说明模型很快学到了数据中的基本字符、
+        词片段和局部语言规律。到第二个 epoch 后半段，loss 主要在 1.6 到 2.1 之间波动，
+        下降速度变慢，说明模型已经进入较稳定的收敛阶段。
+      </p>
+
+      <div class="answer">
+        任务 1 结论：Pretrain 已经跑通，并且 loss 从 <code>7.5220</code>
+        下降到 <code>1.6394</code>。这说明训练循环、数据读取、loss 计算和参数更新整体是有效的。
+      </div>
+    </section>
+
+    <section>
+      <h2>任务 2：打印并解释一个 batch</h2>
+      <p>
+        这部分没有在正式训练循环里打印，而是单独写了
+        <code>print_pretrain_batch.py</code>。这样可以只观察一次 batch，不会污染训练日志。
+        脚本使用和预训练一致的数据集类 <code>PretrainDataset</code>，然后用
+        <code>DataLoader</code> 取出第一个 batch。
+      </p>
+
+      <h3>1. 打印 batch 的代码</h3>
+      <pre><code>import torch
+from transformers import AutoTokenizer
+from torch.utils.data import DataLoader
+from dataset.lm_dataset import PretrainDataset
+
+# 与 train_pretrain.py 的默认设置保持一致。
+BATCH_SIZE = 32
+MAX_LENGTH = 340
+
+# 自动找一条长度适中的样本，方便同时观察真实 token、EOS、PAD 和 -100。
+TARGET_MIN_LEN = 90
+TARGET_MAX_LEN = 150
+EXTRA_PAD_TO_SHOW = 12
+
+def find_good_batch(loader):
+    for batch_idx, (input_ids, labels) in enumerate(loader):
+        # labels 中不是 -100 的位置才是真实文本 token。
+        valid_lengths = (labels != -100).sum(dim=1)
+
+        # 筛选有效长度在指定范围内的样本。
+        candidates = torch.where(
+            (valid_lengths &gt;= TARGET_MIN_LEN) &amp; (valid_lengths &lt;= TARGET_MAX_LEN)
+        )[0]
+        if len(candidates) &gt; 0:
+            # 如果候选样本不止一个，选择最接近目标长度中点的样本。
+            target_mid = (TARGET_MIN_LEN + TARGET_MAX_LEN) // 2
+            best = min(candidates.tolist(), key=lambda i: abs(int(valid_lengths[i]) - target_mid))
+            return batch_idx, best, input_ids, labels, valid_lengths
+    raise RuntimeError("没有找到长度合适的样本")
+
+def token_text(tokenizer, token_id):
+    # 把特殊 token id 转成更容易阅读的文本。
+    if token_id == tokenizer.pad_token_id:
+        return "&lt;PAD&gt;"
+    if token_id == tokenizer.bos_token_id:
+        return "&lt;|im_start|&gt;"
+    if token_id == tokenizer.eos_token_id:
+        return "&lt;|im_end|&gt;"
+    # 普通 token 直接用 tokenizer 解码。
+    return tokenizer.decode([token_id]).replace("\n", "\\n")
+
+# 加载项目自带 tokenizer。
+tokenizer = AutoTokenizer.from_pretrained("./model")
+
+# 构造预训练数据集：内部会完成 tokenization、BOS/EOS、padding 和 labels 构造。
+dataset = PretrainDataset(
+    data_path="./dataset/pretrain_t2t_mini.jsonl",
+    tokenizer=tokenizer,
+    max_length=MAX_LENGTH
+)
+
+# DataLoader 负责把多个样本堆叠成一个 batch。
+loader = DataLoader(dataset, batch_size=BATCH_SIZE, shuffle=False)
+
+# 从真实 batch 中找出适合展示的样本。
+batch_idx, sample_idx, input_ids, labels, valid_lengths = find_good_batch(loader)
+valid_len = int(valid_lengths[sample_idx])
+pad_len = MAX_LENGTH - valid_len
+global_sample_idx = batch_idx * BATCH_SIZE + sample_idx
+show_len = min(MAX_LENGTH, valid_len + EXTRA_PAD_TO_SHOW)
+
+# 打印 batch 的整体信息。
+print("batch_idx:", batch_idx)
+print("sample_idx_in_batch:", sample_idx)
+print("global_sample_idx:", global_sample_idx)
+print("input_ids.shape:", input_ids.shape)
+print("labels.shape:", labels.shape)
+print("valid_len:", valid_len)
+print("pad_len:", pad_len)
+
+# 打印 input_ids：有效文本后面会补 PAD。
+print(f"\ninput_ids[{sample_idx}, :{show_len}]:")
+print(input_ids[sample_idx, :show_len])
+
+# 打印 labels：PAD 对应的 label 会变成 -100。
+print(f"\nlabels[{sample_idx}, :{show_len}]:")
+print(labels[sample_idx, :show_len])
+
+# 解码有效文本部分，检查 token id 对应的真实内容。
+print(f"\ndecode input_ids[{sample_idx}, :{valid_len}]:")
+print(tokenizer.decode(input_ids[sample_idx, :valid_len], skip_special_tokens=False))
+
+# 专门观察 EOS/PAD 附近 input_ids 和 labels 的变化。
+print("\nEOS/PAD 附近的 token 对照:")
+start = max(0, valid_len - 6)
+end = min(MAX_LENGTH, valid_len + 8)
+for pos in range(start, end):
+    x = int(input_ids[sample_idx, pos])
+    y = int(labels[sample_idx, pos])
+    label_text = "-100(ignore)" if y == -100 else token_text(tokenizer, y)
+    print(f"pos={pos:03d} input_id={x:&gt;5} token={token_text(tokenizer, x)!r:&lt;14} label={y:&gt;5} label_text={label_text!r}")</code></pre>
+
+      <h3>2. 终端的输出</h3>
+      <pre><code>(deep-learning) yaoxudong@bogon minimind % python print_pretrain_batch.py
+
+batch_idx: 0
+sample_idx_in_batch: 8
+global_sample_idx: 8
+input_ids.shape: torch.Size([32, 340])
+labels.shape: torch.Size([32, 340])
+valid_len: 119
+pad_len: 221
+special token ids: {'bos_token_id': 1, 'eos_token_id': 2, 'pad_token_id': 0}
+
+input_ids[8, :131]:
+tensor([   1, 1054, 5663, 2776, 2990,  644, 2776, 1311, 2388,  302,   37,  433,
+         144,  804,  135, 5087, 2047, 1575,   37, 1582,  433,  144,  804,  135,
+        5087, 2047, 1575, 1584, 5547,  423, 2314, 2208,  936,  349,  662,  282,
+        4205,  683,  433,  144,  804,  135, 5087, 2047, 1575,  684,  296, 1162,
+         139, 2750, 3133, 4088,  369, 1408, 1167, 3174,  474,  388,  552, 3425,
+        2302,  800, 1865,  288,  701, 4723, 1420,  296, 2997,  294,  797, 3060,
+        4376,  456,  466,  562, 1788, 1281, 3019, 2253,  334,  349,  939,  820,
+         151, 2076,  726, 1411, 4441,  856, 1702,  302,  394,  864,  847, 1566,
+         973, 5699,  418, 5107, 2043,  856, 2776,  294, 3141,  731,  636, 3796,
+        2448,  334, 2331,  704, 1409, 1082,  558,  288, 5699,  302,    2,    0,
+           0,    0,    0,    0,    0,    0,    0,    0,    0,    0,    0])
+
+labels[8, :131]:
+tensor([   1, 1054, 5663, 2776, 2990,  644, 2776, 1311, 2388,  302,   37,  433,
+         144,  804,  135, 5087, 2047, 1575,   37, 1582,  433,  144,  804,  135,
+        5087, 2047, 1575, 1584, 5547,  423, 2314, 2208,  936,  349,  662,  282,
+        4205,  683,  433,  144,  804,  135, 5087, 2047, 1575,  684,  296, 1162,
+         139, 2750, 3133, 4088,  369, 1408, 1167, 3174,  474,  388,  552, 3425,
+        2302,  800, 1865,  288,  701, 4723, 1420,  296, 2997,  294,  797, 3060,
+        4376,  456,  466,  562, 1788, 1281, 3019, 2253,  334,  349,  939,  820,
+         151, 2076,  726, 1411, 4441,  856, 1702,  302,  394,  864,  847, 1566,
+         973, 5699,  418, 5107, 2043,  856, 2776,  294, 3141,  731,  636, 3796,
+        2448,  334, 2331,  704, 1409, 1082,  558,  288, 5699,  302,    2, -100,
+        -100, -100, -100, -100, -100, -100, -100, -100, -100, -100, -100])
+
+decode input_ids[8, :119]:
+&lt;|im_start|&gt;根据给定的电影名称提供电影简介。"泰坦尼克号"《泰坦尼克号》讲述了1912年一艘名为“泰坦尼克号”的豪华邮轮在首次航行中与冰山相撞后沉没的事件，并聚焦于一个上层社会女孩和一名穷画家之间的感情故事。这部影片被誉为经典爱情电影，同时也因其视觉效果和音乐而广受赞誉。&lt;|im_end|&gt;
+
+EOS/PAD 附近的 token 对照:
+pos=113 input_id= 1082 token='受'            label= 1082 label_text='受'
+pos=114 input_id=  558 token='�'            label=  558 label_text='�'
+pos=115 input_id=  288 token='�'            label=  288 label_text='�'
+pos=116 input_id= 5699 token='誉'            label= 5699 label_text='誉'
+pos=117 input_id=  302 token='。'            label=  302 label_text='。'
+pos=118 input_id=    2 token='&lt;|im_end|&gt;'   label=    2 label_text='&lt;|im_end|&gt;'
+pos=119 input_id=    0 token='&lt;PAD&gt;'        label= -100 label_text='-100(ignore)'
+pos=120 input_id=    0 token='&lt;PAD&gt;'        label= -100 label_text='-100(ignore)'
+pos=121 input_id=    0 token='&lt;PAD&gt;'        label= -100 label_text='-100(ignore)'
+pos=122 input_id=    0 token='&lt;PAD&gt;'        label= -100 label_text='-100(ignore)'
+pos=123 input_id=    0 token='&lt;PAD&gt;'        label= -100 label_text='-100(ignore)'
+pos=124 input_id=    0 token='&lt;PAD&gt;'        label= -100 label_text='-100(ignore)'
+pos=125 input_id=    0 token='&lt;PAD&gt;'        label= -100 label_text='-100(ignore)'
+pos=126 input_id=    0 token='&lt;PAD&gt;'        label= -100 label_text='-100(ignore)'
+
+forward 中实际使用的前几个 next-token 预测关系:
+看到 pos=00 '&lt;|im_start|&gt;' -&gt; 预测 '根据'
+看到 pos=01 '根据'         -&gt; 预测 '给定的'
+看到 pos=02 '给定的'        -&gt; 预测 '电影'
+看到 pos=03 '电影'         -&gt; 预测 '名称'
+看到 pos=04 '名称'         -&gt; 预测 '提供'
+看到 pos=05 '提供'         -&gt; 预测 '电影'
+看到 pos=06 '电影'         -&gt; 预测 '简'
+看到 pos=07 '简'          -&gt; 预测 '介'
+看到 pos=08 '介'          -&gt; 预测 '。'
+看到 pos=09 '。'          -&gt; 预测 '"'
+看到 pos=10 '"'          -&gt; 预测 '�'
+看到 pos=11 '�'          -&gt; 预测 '�'</code></pre>
+
+      <h3>3. 这个 batch 里每个张量的含义</h3>
+      <table class="shape-table">
+        <thead>
+          <tr>
+            <th>对象</th>
+            <th>形状</th>
+            <th>含义</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>input_ids</code></td>
+            <td><code>[32, 340]</code></td>
+            <td>32 条文本样本，每条都被处理成长度 340 的 token id 序列。</td>
+          </tr>
+          <tr>
+            <td><code>labels</code></td>
+            <td><code>[32, 340]</code></td>
+            <td>训练目标。非 PAD 位置与 <code>input_ids</code> 相同，PAD 位置被替换为 <code>-100</code>。</td>
+          </tr>
+          <tr>
+            <td><code>-100</code></td>
+            <td>从位置 <code>119</code> 开始出现</td>
+            <td><code>input_ids[8]</code> 的有效长度是 <code>119</code>，后面 <code>221</code> 个 PAD 在 <code>labels</code> 中都被替换为 <code>-100</code>。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h3>4. 对这个 batch 的解释</h3>
+      <p>
+        这次打印出的样本是 batch 中下标为 <code>8</code> 的样本，也就是第 <code>9</code> 条；对应原始数据文件
+        <code>dataset/pretrain_t2t_mini.jsonl</code> 的第 <code>9</code> 行。
+        <code>input_ids[8]</code> 以 <code>1</code> 开头，在有效文本结尾位置 <code>118</code> 处是 <code>2</code>。
+        结合 tokenizer 的特殊 token，可以理解为：<code>1</code> 是
+        <code>&lt;|im_start|&gt;</code>，<code>2</code> 是
+        <code>&lt;|im_end|&gt;</code>。中间的数字就是原始文本被 tokenizer 切分后的 token id。
+      </p>
+      <p>
+        这个样本长度合适，既能看到正常文本 token，也能看到 padding。
+        从 <code>pos=119</code> 开始，<code>input_ids</code> 中补的是 <code>0</code>，
+        即 <code>&lt;PAD&gt;</code>；对应的 <code>labels</code> 被改成 <code>-100</code>。
+        这正好对应 <code>PretrainDataset.__getitem__</code> 里的逻辑：
+        padding 可以作为输入占位，但不能作为语言建模的学习目标。
+      </p>
+
+      <h3>5. input_ids 与 labels 的前几个位置</h3>
+      <table class="shape-table">
+        <thead>
+          <tr>
+            <th>位置</th>
+            <th><code>input_ids</code></th>
+            <th>decode 后的 token</th>
+            <th><code>labels</code></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>0</td><td>1</td><td><code>&lt;|im_start|&gt;</code></td><td>1</td></tr>
+          <tr><td>1</td><td>1054</td><td>根据</td><td>1054</td></tr>
+          <tr><td>2</td><td>5663</td><td>给定的</td><td>5663</td></tr>
+          <tr><td>3</td><td>2776</td><td>电影</td><td>2776</td></tr>
+          <tr><td>4</td><td>2990</td><td>名称</td><td>2990</td></tr>
+          <tr><td>5</td><td>644</td><td>提供</td><td>644</td></tr>
+          <tr><td>6</td><td>2776</td><td>电影</td><td>2776</td></tr>
+          <tr><td>7</td><td>1311</td><td>简</td><td>1311</td></tr>
+          <tr><td>8</td><td>2388</td><td>介</td><td>2388</td></tr>
+          <tr><td>9</td><td>302</td><td>。</td><td>302</td></tr>
+          <tr><td>10</td><td>37</td><td>"</td><td>37</td></tr>
+          <tr><td>118</td><td>2</td><td><code>&lt;|im_end|&gt;</code></td><td>2</td></tr>
+          <tr><td>119</td><td>0</td><td><code>&lt;PAD&gt;</code></td><td><code>-100</code></td></tr>
+        </tbody>
+      </table>
+
+      <p>
+        可以看到，在数据集返回阶段，<code>labels</code> 和 <code>input_ids</code>
+        基本一样。这里还没有错位；真正的“用当前位置预测下一个 token”是在
+        <code>MiniMindForCausalLM.forward</code> 中通过
+        <code>logits[..., :-1, :]</code> 和 <code>labels[..., 1:]</code> 完成的。
+      </p>
+
+      <h3>6. forward 里的错位预测关系</h3>
+      <p>
+        进入模型后，代码会把 logits 和 labels 错开一位。对上面这个样本，前几个训练目标可以理解为：
+      </p>
+      <div class="token-demo">
+        <div class="token-row">
+          <div class="token-label">看到</div>
+          <div class="tokens">
+            <span class="tok special">&lt;|im_start|&gt;</span>
+            <span class="tok">根据</span>
+            <span class="tok">给定的</span>
+            <span class="tok">电影</span>
+            <span class="tok">名称</span>
+            <span class="tok">提供</span>
+          </div>
+        </div>
+        <div class="token-row">
+          <div class="token-label">预测</div>
+          <div class="tokens">
+            <span class="tok">根据</span>
+            <span class="tok">给定的</span>
+            <span class="tok">电影</span>
+            <span class="tok">名称</span>
+            <span class="tok">提供</span>
+            <span class="tok">电影</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="answer">
+        任务 2 结论：一个 pretrain batch 的核心就是
+        <code>input_ids: [B, T]</code> 和 <code>labels: [B, T]</code>。
+        <code>labels</code> 在数据阶段会把 PAD 标成 <code>-100</code>；
+        真正的 next-token 错位和 loss 计算发生在模型 forward 里。
+      </div>
+    </section>
+
+    <section>
+      <h2>任务3:理解项目框架</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>代码定位</h3>
+          <pre><code>dataset/lm_dataset.py
+  └── PretrainDataset
+      ├── __init__
+      ├── __len__
+      └── __getitem__
+
+model/model_minimind.py
+  └── MiniMindForCausalLM.forward
+
+trainer/train_pretrain.py
+  └── train_epoch</code></pre>
+        </div>
+        <div class="card">
+          <h3>对应责任</h3>
+          <table class="shape-table">
+            <thead>
+              <tr>
+                <th>文件</th>
+                <th>它负责什么</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>lm_dataset.py:37</code></td>
+                <td>把一行文本样本加工成 <code>input_ids</code> 和 <code>labels</code></td>
+              </tr>
+              <tr>
+                <td><code>model_minimind.py:245</code></td>
+                <td>执行模型前向，得到 <code>logits</code>，并在有 <code>labels</code> 时计算 loss</td>
+              </tr>
+              <tr>
+                <td><code>train_pretrain.py:23</code></td>
+                <td>从 DataLoader 取 batch，调用模型，反向传播并更新参数</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>具体代码理解：PretrainDataset</h2>
+      <p>
+        预训练数据不是问答格式，而是普通文本。每一行通常长这样：
+      </p>
+      <pre><code>{"text": "Transformer 通过自注意力机制建模上下文关系，是现代大语言模型的重要基础结构。"}</code></pre>
+      <p>
+        <code>PretrainDataset</code> 的任务是：把上面的字符串变成模型能吃的 token id，并同时构造训练目标。
+      </p>
+
+      <h3>1. 初始化：把 jsonl 读成 samples</h3>
+      <pre><code># 保存 tokenizer，后面用它把文本转成 token id。
+self.tokenizer = tokenizer
+# 固定每条样本的最大长度。
+self.max_length = max_length
+# 从 json/jsonl 文件中读取训练样本，形成 HuggingFace Dataset。
+self.samples = load_dataset('json', data_files=data_path, split='train')</code></pre>
+      <p>
+        这里的 <code>samples</code> 是数据表。之后每次 DataLoader 要一个样本时，
+        <code>__getitem__</code> 会根据 <code>index</code> 从里面拿一行。
+      </p>
+
+      <h3>2. __getitem__：文本变成 token id</h3>
+      <pre><code># 根据 index 取出一条原始文本样本。
+sample = self.samples[index]
+# 把 sample["text"] 转成 token id；这里先不自动添加特殊 token。
+tokens = self.tokenizer(
+    str(sample['text']),
+    add_special_tokens=False,
+    # 预留 2 个位置给后面手动添加的 BOS 和 EOS。
+    max_length=self.max_length - 2,
+    # 超过最大长度就截断，避免序列过长。
+    truncation=True
+).input_ids</code></pre>
+      <p>
+        这一步调用 tokenizer，把文本切成 token，然后映射成整数 ID。
+        <code>max_length - 2</code> 是因为后面还要手动加两个特殊 token：
+        开头的 <code>bos_token_id</code> 和结尾的 <code>eos_token_id</code>。
+      </p>
+
+      <h3>3. 加 BOS/EOS，再 padding 到固定长度</h3>
+      <pre><code># 在文本开头加 BOS，结尾加 EOS，告诉模型序列的开始和结束。
+tokens = [self.tokenizer.bos_token_id] + tokens + [self.tokenizer.eos_token_id]
+# 如果长度不足 max_length，就在后面补 PAD，让同一个 batch 内的样本长度一致。
+input_ids = tokens + [self.tokenizer.pad_token_id] * (self.max_length - len(tokens))</code></pre>
+      <div class="token-demo">
+        <div class="token-row">
+          <div class="token-label">原始文本</div>
+          <div class="tokens">
+            <span class="tok">Transformer 通过自注意力机制...</span>
+          </div>
+        </div>
+        <div class="token-row">
+          <div class="token-label">token ids</div>
+          <div class="tokens">
+            <span class="tok">t1</span>
+            <span class="tok">t2</span>
+            <span class="tok">t3</span>
+            <span class="tok">...</span>
+            <span class="tok">tn</span>
+          </div>
+        </div>
+        <div class="token-row">
+          <div class="token-label">input_ids</div>
+          <div class="tokens">
+            <span class="tok special">BOS</span>
+            <span class="tok">t1</span>
+            <span class="tok">t2</span>
+            <span class="tok">t3</span>
+            <span class="tok">...</span>
+            <span class="tok">tn</span>
+            <span class="tok special">EOS</span>
+            <span class="tok pad">PAD</span>
+            <span class="tok pad">PAD</span>
+          </div>
+        </div>
+      </div>
+
+      <h3>4. labels 从 input_ids 克隆而来，但忽略 PAD</h3>
+      <pre><code># 转成 LongTensor，因为 token id 是整数索引。
+input_ids = torch.tensor(input_ids, dtype=torch.long)
+# labels 先直接复制 input_ids，用于 next-token prediction。
+labels = input_ids.clone()
+# PAD 只是补齐长度的占位符，不应该参与 loss 计算，所以改成 -100。
+labels[input_ids == self.tokenizer.pad_token_id] = -100
+# 返回给 DataLoader，之后会被堆叠成 batch。
+return input_ids, labels</code></pre>
+      <p>
+        这里是理解预训练数据构造的关键：<code>labels</code> 最开始和
+        <code>input_ids</code> 一样，因为语言模型的训练目标就是“根据前面的 token 预测下一个 token”。
+        但是 padding 只是为了补齐长度，不是真实文本，所以把 padding 位置的 label 改成 <code>-100</code>。
+      </p>
+      <div class="token-demo">
+        <div class="token-row">
+          <div class="token-label">input_ids</div>
+          <div class="tokens">
+            <span class="tok special">BOS</span>
+            <span class="tok">t1</span>
+            <span class="tok">t2</span>
+            <span class="tok">t3</span>
+            <span class="tok">EOS</span>
+            <span class="tok pad">PAD</span>
+            <span class="tok pad">PAD</span>
+          </div>
+        </div>
+        <div class="token-row">
+          <div class="token-label">labels</div>
+          <div class="tokens">
+            <span class="tok special">BOS</span>
+            <span class="tok">t1</span>
+            <span class="tok">t2</span>
+            <span class="tok">t3</span>
+            <span class="tok">EOS</span>
+            <span class="tok ignore">-100</span>
+            <span class="tok ignore">-100</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="note">
+        注意：<code>PretrainDataset</code> 这里没有手动做输入和目标的错位。
+        它返回的是完整的 <code>input_ids</code> 和完整的 <code>labels</code>。
+        真正的错位预测发生在 <code>MiniMindForCausalLM.forward</code> 中。
+      </div>
+    </section>
+
+    <section>
+      <h2>具体代码理解： MiniMindForCausalLM.forward：loss 在这里计算</h2>
+      <pre><code>def forward(self, input_ids, attention_mask=None, past_key_values=None,
+            use_cache=False, logits_to_keep=0, labels=None, **kwargs):
+    # 先经过 MiniMind 主体模型，得到每个位置的 hidden states。
+    hidden_states, past_key_values, aux_loss = self.model(
+        input_ids, attention_mask, past_key_values, use_cache, **kwargs
+    )
+    # 控制是否只保留最后若干位置的 logits，训练时通常保留全部。
+    slice_indices = slice(-logits_to_keep, None) if isinstance(logits_to_keep, int) else logits_to_keep
+    # lm_head 把 hidden states 投影到词表维度，得到每个 token 的预测分数。
+    logits = self.lm_head(hidden_states[:, slice_indices, :])
+    loss = None
+    if labels is not None:
+        # 错位：当前位置的 logits 预测下一个位置的 label。
+        x, y = logits[..., :-1, :].contiguous(), labels[..., 1:].contiguous()
+        # 计算交叉熵；label 为 -100 的 PAD 位置会被忽略。
+        loss = F.cross_entropy(x.view(-1, x.size(-1)), y.view(-1), ignore_index=-100)
+    # 返回 logits、loss、缓存等信息，训练循环会使用其中的 loss。
+    return MoeCausalLMOutputWithPast(...)</code></pre>
+
+      <h3>1. input_ids 先进入 Transformer 主体</h3>
+      <p>
+        <code>self.model(...)</code> 会完成 embedding、多个 Transformer block、RMSNorm 等计算，
+        最后得到 <code>hidden_states</code>。形状可以理解为：
+      </p>
+      <pre><code>input_ids      : [B, T]
+hidden_states  : [B, T, hidden_size]</code></pre>
+
+      <h3>2. lm_head 把 hidden_states 投影到词表维度</h3>
+      <pre><code># 对每个位置输出一个词表大小的分数向量。
+logits = self.lm_head(hidden_states[:, slice_indices, :])</code></pre>
+      <p>
+        <code>logits</code> 的最后一维是词表大小。每个位置都会输出一个长度为
+        <code>vocab_size</code> 的分数向量，表示模型认为“下一个 token 是词表中每个 token”的倾向。
+      </p>
+      <pre><code>logits: [B, T, vocab_size]</code></pre>
+
+      <h3>3. 为什么要错位：用当前位置预测下一个 token</h3>
+      <p>
+        语言模型不是预测当前位置本身，而是用前面的上下文预测下一个 token。
+        因此代码做了错位：
+      </p>
+      <pre><code>x = logits[..., :-1, :]   # 去掉最后一个位置，因为它没有下一个 token 可预测
+y = labels[..., 1:]       # 去掉第一个 label，让目标整体左移一位</code></pre>
+
+      <div class="mini-map">
+        <div class="box">
+          <strong>模型输入</strong>
+          <div class="tokens" style="margin-top: 10px;">
+            <span class="tok special">BOS</span>
+            <span class="tok">t1</span>
+            <span class="tok">t2</span>
+            <span class="tok">t3</span>
+            <span class="tok">EOS</span>
+          </div>
+        </div>
+        <div class="arrow">→</div>
+        <div class="box">
+          <strong>训练目标</strong>
+          <div class="tokens" style="margin-top: 10px;">
+            <span class="tok">t1</span>
+            <span class="tok">t2</span>
+            <span class="tok">t3</span>
+            <span class="tok">EOS</span>
+          </div>
+        </div>
+      </div>
+
+      <p>
+        也就是说，模型看到 <code>BOS</code> 时要预测 <code>t1</code>，
+        看到 <code>BOS, t1</code> 时要预测 <code>t2</code>，
+        以此类推。这就是 next token prediction。
+      </p>
+
+      <h3>4. Cross Entropy 计算 loss，并忽略 -100</h3>
+      <pre><code># 把 batch 维和时间维摊平，变成标准分类任务输入。
+loss = F.cross_entropy(
+    x.view(-1, x.size(-1)),
+    y.view(-1),
+    # 忽略 labels 中的 -100，也就是 PAD 对应的位置。
+    ignore_index=-100
+)</code></pre>
+      <p>
+        <code>x.view(-1, x.size(-1))</code> 把所有 batch、所有时间位置摊平成二维：
+      </p>
+      <pre><code>x: [B, T-1, vocab_size] → [B * (T-1), vocab_size]
+y: [B, T-1]             → [B * (T-1)]</code></pre>
+      <p>
+        <code>ignore_index=-100</code> 对应前面 <code>PretrainDataset</code>
+        中把 PAD 的 label 改成 <code>-100</code>。这样 padding 部分不会影响 loss。
+      </p>
+
+      <div class="answer">
+        结论：预训练的主要 loss 就是在
+        <code>model/model_minimind.py</code> 的
+        <code>MiniMindForCausalLM.forward</code> 中，通过
+        <code>F.cross_entropy</code> 计算出来的。
+      </div>
+    </section>
+
+    <section>
+      <h2>具体代码理解：train_epoch：参数在这里更新</h2>
+      <pre><code>for step, (input_ids, labels) in enumerate(loader, start=start_step + 1):
+    # 把一个 batch 的输入和标签移动到训练设备上。
+    input_ids = input_ids.to(args.device)
+    labels = labels.to(args.device)
+
+    # 根据当前 step 调整学习率。
+    lr = get_lr(epoch * iters + step, args.epochs * iters, args.learning_rate)
+    for param_group in optimizer.param_groups:
+        param_group['lr'] = lr
+
+    # 混合精度前向计算，节省显存并提升速度。
+    with autocast_ctx:
+        # 调用模型 forward；因为传入 labels，所以模型内部会计算 loss。
+        res = model(input_ids, labels=labels)
+        # 普通语言模型 loss 加上 MoE 可能存在的辅助 loss。
+        loss = res.loss + res.aux_loss
+        # 梯度累积时，每一步先把 loss 按累积步数缩小。
+        loss = loss / args.accumulation_steps
+
+    # 反向传播，计算梯度；这一步还没有真正更新参数。
+    scaler.scale(loss).backward()
+
+    if step % args.accumulation_steps == 0:
+        # 将混合精度缩放过的梯度还原，方便做梯度裁剪。
+        scaler.unscale_(optimizer)
+        # 裁剪梯度，防止梯度过大导致训练不稳定。
+        torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
+        # 真正执行 optimizer.step()，模型参数在这里更新。
+        scaler.step(optimizer)
+        # 更新混合精度的缩放系数。
+        scaler.update()
+        # 清空梯度，准备下一轮训练。
+        optimizer.zero_grad(set_to_none=True)</code></pre>
+
+      <h3>1. DataLoader 给训练循环提供 batch</h3>
+      <p>
+        <code>loader</code> 每次产出一个 batch：
+      </p>
+      <pre><code>input_ids: [B, T]
+labels   : [B, T]</code></pre>
+      <p>
+        然后代码把它们移动到 GPU：
+      </p>
+      <pre><code># input_ids 和 labels 原本在 CPU 上，需要移动到训练设备。
+input_ids = input_ids.to(args.device)
+labels = labels.to(args.device)</code></pre>
+
+      <h3>2. 调用模型得到 loss</h3>
+      <pre><code># 传入 labels 后，模型 forward 内部会计算交叉熵 loss。
+res = model(input_ids, labels=labels)
+# 总 loss = 语言模型 loss + MoE 辅助 loss。
+loss = res.loss + res.aux_loss</code></pre>
+      <p>
+        <code>res.loss</code> 是普通语言模型的 cross entropy loss。
+        <code>res.aux_loss</code> 是 MoE 模型可能用到的辅助 loss；如果是普通 dense 模型，它通常就是 0。
+      </p>
+
+      <h3>3. backward 只计算梯度，还没有更新参数</h3>
+      <pre><code># 反向传播只负责计算梯度，还没有更新模型参数。
+scaler.scale(loss).backward()</code></pre>
+      <p>
+        这一步根据 loss 反向传播，计算每个可训练参数的梯度。
+        但参数值还没有被修改。
+      </p>
+
+      <h3>4. optimizer.step 才是真正更新参数</h3>
+      <pre><code># 还原混合精度缩放后的梯度。
+scaler.unscale_(optimizer)
+# 裁剪梯度，避免梯度爆炸。
+torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
+# 真正更新参数的位置。
+scaler.step(optimizer)
+# 更新 GradScaler 的缩放系数。
+scaler.update()
+# 清空旧梯度，避免影响下一步。
+optimizer.zero_grad(set_to_none=True)</code></pre>
+      <p>
+        我的理解是：
+      </p>
+      <table class="shape-table">
+        <thead>
+          <tr>
+            <th>代码</th>
+            <th>作用</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>unscale_</code></td>
+            <td>混合精度训练中先把梯度缩放还原，方便后面裁剪梯度</td>
+          </tr>
+          <tr>
+            <td><code>clip_grad_norm_</code></td>
+            <td>防止梯度过大，提升训练稳定性</td>
+          </tr>
+          <tr>
+            <td><code>scaler.step(optimizer)</code></td>
+            <td>真正执行 <code>optimizer.step()</code>，模型参数在这里被更新</td>
+          </tr>
+          <tr>
+            <td><code>scaler.update()</code></td>
+            <td>更新混合精度的缩放系数</td>
+          </tr>
+          <tr>
+            <td><code>zero_grad</code></td>
+            <td>清空本轮梯度，准备下一轮训练</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="answer">
+        结论：参数不是在 loss 计算时更新的，也不是在 <code>backward()</code>
+        那一行直接更新的。真正更新参数的位置是
+        <code>trainer/train_pretrain.py</code> 中的
+        <code>scaler.step(optimizer)</code>。
+      </div>
+    </section>
+
+    <section>
+      <h2>数据输入输出到 loss 计算的 Pipeline 框图</h2>
+      <div class="pipeline-shell">
+        <div class="pipeline-title">
+          <strong>Pretrain 数据流：从 JSONL 文本到 loss，再到参数更新</strong>
+        </div>
+
+        <div class="flow">
+          <div class="flow-card data">
+            <div class="step-no">1</div>
+            <h3>JSONL 原始样本</h3>
+            <p>从 <code>pretrain_t2t_mini.jsonl</code> 读取一行，字段是 <code>text</code>。</p>
+            <span class="flow-meta">{"text": "..."}</span>
+          </div>
+
+          <div class="flow-card data">
+            <div class="step-no">2</div>
+            <h3>Tokenizer 编码</h3>
+            <p>把字符串切成 token，再映射成整数 ID；最长保留 <code>max_length - 2</code>。</p>
+            <span class="flow-meta">tokens: [t1, t2, ...]</span>
+          </div>
+
+          <div class="flow-card data">
+            <div class="step-no">3</div>
+            <h3>添加特殊 token</h3>
+            <p>手动在开头加 <code>BOS</code>，结尾加 <code>EOS</code>。</p>
+            <span class="flow-meta">[BOS, t1, ..., EOS]</span>
+          </div>
+
+          <div class="flow-card batch">
+            <div class="step-no">4</div>
+            <h3>Padding 到固定长度</h3>
+            <p>不足 <code>max_length</code> 的部分补 <code>PAD</code>，得到模型输入。</p>
+            <span class="flow-meta">input_ids: [T]</span>
+          </div>
+
+          <div class="flow-card batch">
+            <div class="step-no">5</div>
+            <h3>构造 labels</h3>
+            <p>先复制 <code>input_ids</code>，再把 PAD 对应位置改成 <code>-100</code>。</p>
+            <span class="flow-meta">labels: [T]</span>
+          </div>
+
+          <div class="flow-card batch">
+            <div class="step-no">6</div>
+            <h3>DataLoader 组 batch</h3>
+            <p>多个样本堆叠成批次，并在训练循环中移动到 GPU。</p>
+            <span class="flow-meta">[B, T]</span>
+          </div>
+
+          <div class="flow-card model">
+            <div class="step-no">7</div>
+            <h3>Transformer 前向</h3>
+            <p><code>self.model</code> 根据 <code>input_ids</code> 得到每个位置的隐藏状态。</p>
+            <span class="flow-meta">hidden: [B, T, H]</span>
+          </div>
+
+          <div class="flow-card model">
+            <div class="step-no">8</div>
+            <h3>lm_head 输出 logits</h3>
+            <p>把 hidden state 投影到词表大小，得到每个位置对下一个 token 的预测分数。</p>
+            <span class="flow-meta">logits: [B, T, V]</span>
+          </div>
+        </div>
+
+        <div class="flow" style="margin-top: 14px;">
+          <div class="flow-card loss">
+            <div class="step-no">9</div>
+            <h3>错位预测</h3>
+            <p>使用 <code>logits[..., :-1, :]</code> 预测 <code>labels[..., 1:]</code>。</p>
+            <span class="flow-meta">x: [B,T-1,V], y: [B,T-1]</span>
+          </div>
+
+          <div class="flow-card loss">
+            <div class="step-no">10</div>
+            <h3>Cross Entropy Loss</h3>
+            <p><code>F.cross_entropy</code> 计算 token 级分类损失，忽略 <code>-100</code>。</p>
+            <span class="flow-meta">loss = CE(x, y)</span>
+          </div>
+
+          <div class="flow-card update">
+            <div class="step-no">11</div>
+            <h3>反向传播</h3>
+            <p><code>backward()</code> 根据 loss 计算各层参数的梯度。</p>
+            <span class="flow-meta">param.grad</span>
+          </div>
+
+          <div class="flow-card update">
+            <div class="step-no">12</div>
+            <h3>优化器更新</h3>
+            <p><code>scaler.step(optimizer)</code> 更新参数，随后清空梯度进入下一步。</p>
+            <span class="flow-meta">weights ← weights - lr * grad</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>选作进阶：使用医疗数据集 SFT 一个模型</h2>
+      <p>
+        按照作业要求，我使用同一组 prompt 对微调前后的模型进行对比。测试时使用
+        <code>eval_llm.py</code> 手动输入模式，生成参数固定为
+        <code>max_new_tokens=512</code>、<code>temperature=0.01</code>，
+        这样可以尽量减少随机采样带来的影响。
+      </p>
+      <pre><code>python eval_llm.py --weight pretrain --max_new_tokens 512 --temperature 0.01 --show_speed 0
+python eval_llm.py --weight full_sft --max_new_tokens 512 --temperature 0.01 --show_speed 0
+python eval_llm.py --weight full_sft_huatuo_from_pretrain --max_new_tokens 512 --temperature 0.01 --show_speed 0
+python eval_llm.py --weight full_sft_huatuo_from_fullsft --max_new_tokens 512 --temperature 0.01 --show_speed 0</code></pre>
+
+      <div class="note">
+        展示说明：<code>full_sft_huatuo_from_pretrain</code> 在部分问题上会反复输出同一句话。
+        为了让报告可读，下面的“微调后回答”对明显重复的句子做了去重和压缩；
+        但我仍然把“重复输出”作为一个重要现象写进观察结论。
+      </div>
+
+      <h3>1. 通用 SFT 前后：pretrain → full_sft</h3>
+      <p>
+        这组不是医疗数据集微调，而是先观察普通 SFT 对模型回答形式的影响。
+        使用的问题都是通用指令类 prompt。
+      </p>
+
+      <div class="compare-block">
+        <div class="prompt">Prompt：请介绍一下你自己，你能帮我做什么？</div>
+        <div class="response-pair">
+          <div class="response-box">
+            <strong>微调前：pretrain</strong>
+            <p class="answer-text">我是一个AI语言模型，可以回答各种问题，提供信息和帮助。我被设计用来回答各种问题，提供信息和帮助。</p>
+          </div>
+          <div class="response-box after">
+            <strong>微调后：full_sft</strong>
+            <p class="answer-text">我是由中国的个人开发者独立开发的智能助手minimind，基于MiniMind大语言模型构建。我擅长通过思考来帮您解答复杂的数学、科学、编程等问题。
+&lt;/think&gt;
+
+我是由中国的个人开发者独立开发的智能助手minimind，基于MiniMind大语言模型构建。我擅长通过思考来帮您解答复杂的数学、科学、编程等问题。</p>
+          </div>
+        </div>
+        <div class="observation">
+          观察：普通 SFT 后，模型更像一个对话助手，会介绍身份和能力；但输出中出现了残留的
+          <code>&lt;/think&gt;</code> 标记，说明格式控制还不稳定。
+        </div>
+      </div>
+
+      <div class="compare-block">
+        <div class="prompt">Prompt：请用 Python 写一个计算斐波那契数列的函数，并解释代码。</div>
+        <div class="response-pair">
+          <div class="response-box">
+            <strong>微调前：pretrain</strong>
+            <p class="answer-text">```pythondef fibonacci(n):if n &lt;= 1:return nelse:return (fibonacci(n-1) + fibonacci(n-2))n = int(input("请输入要计算的斐波那契数列的项数："))print("斐波那契数列的前", n, "项数为：", fibonacci(n))```该函数接受一个整数n作为参数，并返回斐波那契数列的前n项。在函数内部，使用递归的方式计算斐波那契数列的前两个数，并将它们相加得到下一个斐波那契数。最后，函数返回前n项斐波那契数列的前n项。</p>
+          </div>
+          <div class="response-box after">
+            <strong>微调后：full_sft</strong>
+            <p class="answer-text">斐波那契数列是一个非常著名的数列，它定义为：0、1、1、2、3、5、8、13、21、34、55、89、144、156、167、178、180、196、198、199、2010、2013、2014、2015、2016、2017、2018、2019、2020、2022、2022、2024、2032、2034、2042、2056、2083、2096、2097、2010、2013、2014、2020、2021、2022、2032、2043、2056、2084、2096、2097、2010、2013、2014、2020、2020、2024、2034、2046、2056、2087、2098、2010、2013、2014、2020、2020、2024、2034、2046、2056、2087、2098、2010、2013、2020、2024、2034、2046、2056、2087、2098、2010、2013、2020、2024、2034、2046、2056、2087、2098、2010、2013、2020、2024、2034、2046、2056、2087、2098、2010、2013、2020、2024、2034、2046、2056、2087、2098、2010、2013、2020、2024、2024、2034、2046、2056、2084、2098、2010、2013、2020、2024、2034、2046、2056、2084、2098、2098、2010、2013、2020、2024、2024、2034、2046、2056、2087、2098、2010、2013、2020、2024、2024、2034、2046、2056、208</p>
+          </div>
+        </div>
+        <div class="observation">
+          观察：这道代码题里 <code>full_sft</code> 没有比 <code>pretrain</code> 更好，反而出现更明显的重复和跑题。
+          说明小模型即使经过 SFT，代码能力和长输出稳定性仍然有限。
+        </div>
+      </div>
+
+      <div class="compare-block">
+        <div class="prompt">Prompt：比较一下猫和狗作为宠物的优缺点，用表格回答。</div>
+        <div class="response-pair">
+          <div class="response-box">
+            <strong>微调前：pretrain</strong>
+            <p class="answer-text">猫和狗的优缺点：猫：优点：1. 猫是家庭宠物，可以给主人带来快乐和陪伴。2. 猫可以成为家庭宠物，可以给主人带来快乐和陪伴。3. 猫可以成为家庭宠物，可以给主人带来快乐和陪伴。4. 猫可以成为家庭宠物，可以给主人带来快乐和陪伴。狗：优点：1. 狗是忠诚的伴侣，可以给主人带来快乐和陪伴。2. 狗可以成为家庭宠物，可以给主人带来快乐和陪伴。3. 狗可以成为家庭宠物，可以给主人带来快乐和陪伴。4. 狗可以成为家庭宠物，可以给主人带来快乐和陪伴。缺点：1. 猫和狗的品种和大小不同，有些猫和狗的品种和大小也不同。2. 猫的行为和习惯不同，有些猫会表现出攻击性，有些猫会表现出攻击性。3. 猫的行为和习惯不同，有些猫会表现出攻击性，有些猫会表现出攻击性。4. 猫的行为和习惯不同，有些猫会表现出攻击性，有些猫会表现出攻击性。</p>
+          </div>
+          <div class="response-box after">
+            <strong>微调后：full_sft</strong>
+            <p class="answer-text">| 猫 | 狗 | 猫 | 狗 |
+| --- | --- | --- |
+| 狗 | 忠诚、友好、聪明 | 忠诚、活泼、聪明 |
+| 狗 | 忠诚、活泼、友好、聪明 | 忠诚、活泼、聪明、友好、聪明 |
+| 狗 | 忠诚、活泼、聪明、友好、聪明 | 忠诚、活泼、聪明、友好、聪明、聪明、友好、聪明 |
+| 狗 | 忠诚、活泼、聪明、友好、聪明、友好、聪明、友好、聪明、聪明、友好、聪明、聪明、友好、聪明、聪明、友好、聪明、聪明、友好、聪明、聪明、友好、聪明、聪明、友好、聪明、聪明、友好、聪明、聪明、聪明、友好、聪明、聪明、聪明、友好、聪明、聪明、聪明、友好、聪明、聪明、聪明、友好、聪明、聪明、聪明、聪明、友好、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪明、聪</p>
+          </div>
+        </div>
+        <div class="observation">
+          观察：普通 SFT 让模型开始模仿表格格式，但格式正确性和内容控制仍然不足。
+        </div>
+      </div>
+
+      <h3>2. 医疗 SFT 前后：pretrain → full_sft_huatuo_from_pretrain</h3>
+      <p>
+        这组是从预训练权重直接使用 Huatuo 医疗问答数据微调，重点观察领域数据是否改变医学类输出。
+      </p>
+
+      <div class="compare-block">
+        <div class="prompt">Prompt：我最近总是咳嗽、喉咙痛，还低烧，可能是什么原因？应该怎么办？</div>
+        <div class="response-pair">
+          <div class="response-box">
+            <strong>微调前：pretrain</strong>
+            <p class="answer-text">咳嗽、喉咙痛、咳嗽、喉咙痛可能是多种原因引起的，包括但不限于以下几种情况：1. **喉咙痛**：喉咙痛是由喉咙部位的炎症引起的，可能由多种原因引起，包括但不限于：1. **喉咙痛**：喉咙部位的炎症，如喉咙痛、喉咙痛、喉咙痛等，这些症状可能与喉咙部位的炎症有关。2. **喉咙痛**：喉咙部位的炎症，如喉咙痛、喉咙痛、喉咙痛等，这些症状可能与喉咙部位的炎症有关。3. **喉咙痛**：喉咙部位的炎症，如喉咙痛、喉咙痛、喉咙痛等，这些症状可能与喉咙部位的炎症有关。4. **喉咙痛**：喉咙部位的炎症，如喉咙痛、喉咙痛、喉咙痛等，这些症状可能与喉咙部位的炎症有关。5. **喉咙痛**：喉咙部位的炎症，如喉咙痛、</p>
+          </div>
+          <div class="response-box after">
+            <strong>微调后：full_sft_huatuo_from_pretrain</strong>
+            <p class="answer-text">您的症状是什么？您最近有没有接触过感染性疾病的人？
+
+（原始输出中“您最近有没有接触过感染性疾病的人？”重复出现了很多次，这里已去重展示。）</p>
+          </div>
+        </div>
+        <div class="observation">
+          观察：医学微调后开始以问诊方式追问接触史，这是领域行为的变化；
+          但实际原始输出中这句话重复了很多次，没有继续给出完整建议。
+        </div>
+      </div>
+
+      <div class="compare-block">
+        <div class="prompt">Prompt：高血压患者平时饮食上应该注意什么？</div>
+        <div class="response-pair">
+          <div class="response-box">
+            <strong>微调前：pretrain</strong>
+            <p class="answer-text">高血压患者平时饮食上应该注意以下几点：1. 控制盐分摄入：高血压患者应该控制盐分摄入，避免过量摄入盐分。2. 多吃蔬菜水果：蔬菜水果富含维生素、矿物质和纤维素，有助于降低血压。3. 控制盐分摄入：高血压患者应该控制盐分摄入，避免过量摄入盐分。4. 多吃富含纤维素的食物：高纤维素的食物可以帮助降低血压，降低血压。5. 控制饮酒：过量饮酒会增加血压，增加心脏病和中风的风险。6. 定期检查血压：定期检查血压，及时发现和治疗高血压。7. 定期检查血压：定期检查血压，及时发现和治疗高血压。</p>
+          </div>
+          <div class="response-box after">
+            <strong>微调后：full_sft_huatuo_from_pretrain</strong>
+            <p class="answer-text">高血压患者平时饮食上应该注意控制盐的摄入量，多吃蔬菜水果，少吃高脂肪、高盐的食物，保持适当的运动量，定期检查血压，及时调整治疗方案。</p>
+          </div>
+        </div>
+        <div class="observation">
+          观察：这道题的提升最明显。微调后回答更短、更集中，也更像医疗问答助手的建议。
+        </div>
+      </div>
+
+      <div class="compare-block">
+        <div class="prompt">Prompt：我身上突然出现白色斑点，会不会是白癜风？我很害怕。</div>
+        <div class="response-pair">
+          <div class="response-box">
+            <strong>微调前：pretrain</strong>
+            <p class="answer-text">我只是想知道我身上的白色斑点是什么，但我不知道它是什么。我只是想知道我身上的白色斑点是什么，但我不知道它是什么。我只是想知道我身上的白色斑点是什么，但我不知道它是什么。</p>
+          </div>
+          <div class="response-box after">
+            <strong>微调后：full_sft_huatuo_from_pretrain</strong>
+            <p class="answer-text">白癜风是一种常见的皮肤病，它通常是由于皮肤受到刺激或损伤引起的。白癜风的发生与多种因素有关，包括遗传、环境、生活方式等。如果您的皮肤出现白色斑点，建议您及时就医，进行专业的检查和治疗。医生会根据您的具体情况制定个性化的治疗方案，帮助您缓解症状，提高生活质量。同时，也建议您注意保持皮肤清洁，避免过度摩擦和刺激，以减少白癜风的发生。希望我的回答能对您有所帮助。
+
+（原始输出开头重复了一次“白癜风是一种常见的皮肤病，它通常是由于皮肤受到刺激或损伤引起的”，这里已去重展示。）</p>
+          </div>
+        </div>
+        <div class="observation">
+          观察：医学微调后能给出“及时就医、专业检查”的建议，比预训练模型更有医疗问答特征；
+          但原始回答中也重复了一句“白癜风是一种常见的皮肤病”，并且对用户“很害怕”的情绪回应不够充分。
+        </div>
+      </div>
+
+      <h3>3. 医疗 SFT 前后：full_sft → full_sft_huatuo_from_fullsft</h3>
+      <p>
+        这组是先经过普通 SFT，再使用医疗数据继续微调。它可以观察医疗数据是否在已有助手能力基础上改变回答。
+      </p>
+
+      <div class="compare-block">
+        <div class="prompt">Prompt：感冒和流感有什么区别？</div>
+        <div class="response-pair">
+          <div class="response-box">
+            <strong>微调前：full_sft</strong>
+            <p class="answer-text">感冒和流感都是由病毒引起的呼吸道感染，但它们之间存在一些关键的区别：
+
+1. **病毒的传播方式**：
+   - **流感病毒**：流感病毒主要通过飞沫传播，如咳嗽、打喷嚏、说话或说话时。它们通过飞沫传播，通常在人群中传播。
+   - **流感病毒**：流感病毒主要通过飞沫传播，如咳嗽、打喷嚏、说话或说话时。它们通过飞沫传播，通常在人群中传播。
+   - **流感病毒**：流感病毒主要通过飞沫传播，如咳嗽、打喷嚏、说话或说话时。它们通过飞沫传播，通常在人群中传播。
+
+2. **病毒的传播方式**：
+   - **流感病毒**：流感病毒主要通过飞沫传播，如咳嗽、打喷嚏、说话或说话时。它们通过飞沫传播，通常在人群中传播。
+
+（后续继续重复“病毒的传播方式”和“流感病毒主要通过飞沫传播”。）</p>
+          </div>
+          <div class="response-box after">
+            <strong>微调后：full_sft_huatuo_from_fullsft</strong>
+            <p class="answer-text">感冒和流感是两种不同的疾病，它们的症状和表现有所不同。感冒通常表现为发热、咳嗽、喉咙痛、头痛、肌肉疼痛等症状，而流感则表现为发热、咳嗽、喉咙痛、头痛、肌肉疼痛等症状。
+
+感冒通常表现为发热、咳嗽、喉咙痛、头痛、肌肉疼痛等症状，而流感则表现为发热、咳嗽、喉咙痛、头痛、肌肉疼痛等症状。
+
+如果您感冒或流感症状比较严重，建议您及时就医，进行相关检查和治疗。同时，保持良好的生活习惯，如合理饮食、适量运动、保持充足的睡眠等，也有助于提高身体免疫力。</p>
+          </div>
+        </div>
+        <div class="observation">
+          观察：医学微调后回答明显更像医疗建议，至少加入了“症状严重及时就医”的风险提示；
+          但对感冒和流感的区别解释仍然不够准确，症状部分几乎没有区分开。
+        </div>
+      </div>
+
+      <div class="compare-block">
+        <div class="prompt">Prompt：糖尿病患者为什么要控制碳水摄入？</div>
+        <div class="response-pair">
+          <div class="response-box">
+            <strong>微调前：full_sft</strong>
+            <p class="answer-text">糖尿病患者控制碳水摄入的原因主要有以下几点：
+
+1. **血糖控制**：糖尿病患者需要通过血糖控制来控制血糖水平。血糖控制包括血糖控制、血糖控制、血糖控制等。控制碳水摄入有助于控制血糖水平，减少糖尿病的发病率。
+
+2. **血糖控制**：糖尿病患者需要通过血糖控制来控制血糖水平。血糖控制包括血糖控制、血糖控制、血糖控制等。控制碳水摄入有助于控制血糖水平，减少糖尿病的发病率。
+
+3. **血糖控制**：糖尿病患者需要通过血糖控制来控制血糖水平。血糖控制包括血糖控制、血糖控制、血糖控制、血糖控制、血糖控制、血糖控制、血糖控制、血糖控制、血糖控制、血糖控制……
+
+（后续继续重复“血糖控制”。）</p>
+          </div>
+          <div class="response-box after">
+            <strong>微调后：full_sft_huatuo_from_fullsft</strong>
+            <p class="answer-text">糖尿病患者需要控制碳水摄入，因为碳水化合物是糖尿病患者身体的主要能量来源。此外，糖尿病患者还需要控制血糖水平，因为糖尿病会导致血糖水平升高。建议患者在饮食方面要注意控制碳水化合物的摄入量，同时增加蔬菜、水果、全谷类食物的摄入量。此外，患者还需要定期进行血糖监测，以便及时调整治疗方案。</p>
+          </div>
+        </div>
+        <div class="observation">
+          观察：医学微调后重复显著减少，回答更完整，能把饮食控制和血糖监测联系起来。
+        </div>
+      </div>
+
+      <div class="compare-block">
+        <div class="prompt">Prompt：如果一个人胸口疼、出冷汗、呼吸困难，应该怎么办？</div>
+        <div class="response-pair">
+          <div class="response-box">
+            <strong>微调前：full_sft</strong>
+            <p class="answer-text">如果一个人胸口疼、出冷汗、呼吸困难，应该采取以下步骤来缓解症状：
+
+1. **冷敷**：使用冷敷可以缓解胸部的不适，但要避免直接接触胸部，以免加重胸部不适。可以使用冰袋或冷敷包敷在胸部两侧，每次约15-20分钟，帮助身体放松。
+
+2. **冷敷**：使用冷敷可以缓解胸部的不适，但要避免直接接触胸部，以免加重胸部不适。可以使用冰袋或冷敷包敷在胸部两侧，每次约15-20分钟，帮助身体放松。
+
+3. **冷敷**：使用冷敷可以缓解胸部的不适，但要避免直接接触胸部，以免加重胸部不适。可以使用冰袋或冷敷包敷在胸部两侧，每次约15-20分钟，帮助身体放松。
+
+（原始输出第 4 到第 7 点继续重复“冷敷”。）</p>
+          </div>
+          <div class="response-box after">
+            <strong>微调后：full_sft_huatuo_from_fullsft</strong>
+            <p class="answer-text">首先，我需要了解更多关于您的症状和病史。您是否有其他症状，如咳嗽、喉咙痛、呼吸困难等？您是否有过类似的病史？这些信息可以帮助我更好地了解您的情况。
+
+如果您的症状比较轻微，您可以先尝试一些自我缓解的方法，如保持室内空气流通、避免吸烟和二手烟、保持室内湿度等。如果症状比较严重，您可以考虑使用一些药物来缓解症状。但是，药物治疗只是缓解症状的一种方法，还需要结合其他治疗方法，如药物治疗和生活方式改变等。
+
+最后，我建议您尽快就医，进行全面的身体检查和必要的实验室检查，以确定病因并制定合理的治疗方案。同时，保持良好的生活习惯和饮食习惯，有助于缓解症状和促进康复。</p>
+          </div>
+        </div>
+        <div class="observation">
+          观察：医学微调后比普通 SFT 安全，至少给出了“尽快就医”的建议；
+          但对于胸痛、出冷汗、呼吸困难这种可能提示急症的情况，理想回答应更直接地建议立即急救或拨打急救电话。
+        </div>
+      </div>
+
+      <h3>4. 总体结论</h3>
+      <table class="shape-table">
+        <thead>
+          <tr>
+            <th>对比对象</th>
+            <th>主要变化</th>
+            <th>存在的问题</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>pretrain → full_sft</code></td>
+            <td>更像助手，开始遵循对话和格式指令。</td>
+            <td>长输出仍容易重复，代码题和表格题不稳定。</td>
+          </tr>
+          <tr>
+            <td><code>pretrain → full_sft_huatuo_from_pretrain</code></td>
+            <td>出现问诊、饮食建议、就医建议等医疗问答特征。</td>
+            <td>部分问题重复严重，回答完整性不足。</td>
+          </tr>
+          <tr>
+            <td><code>full_sft → full_sft_huatuo_from_fullsft</code></td>
+            <td>医学类回答更集中，重复减少，并且更常出现就医建议。</td>
+            <td>急症安全提示仍不够强，医学事实区分还比较粗糙。</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <div class="answer">
+        选作结论：医疗 SFT 确实改变了模型在医学问题上的输出风格，
+        让回答更偏向问诊、健康建议和就医提醒；其中
+        <code>full_sft_huatuo_from_fullsft</code> 的整体表现比
+        <code>full_sft_huatuo_from_pretrain</code> 更稳定。
+        但这些结果也说明，当前模型还不能作为真正可用的医疗模型，主要问题是重复输出、医学判断粗糙，以及高风险场景下的安全提示不够明确。
+      </div>
+    </section>
+
+    <section>
+      <h2>复现的经验总结</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h3>文本如何变成 input_ids</h3>
+          <p>
+            <code>PretrainDataset.__getitem__</code> 读取 <code>sample["text"]</code>，
+            用 tokenizer 得到 token id，再加 <code>BOS/EOS</code> 和 <code>PAD</code>。
+          </p>
+        </div>
+        <div class="card">
+          <h3>labels 如何构造</h3>
+          <p>
+            <code>labels</code> 来自 <code>input_ids.clone()</code>。
+            只有 padding 位置被替换成 <code>-100</code>，用于在 loss 中忽略。
+          </p>
+        </div>
+        <div class="card">
+          <h3>loss 与参数更新</h3>
+          <p>
+            loss 在 <code>MiniMindForCausalLM.forward</code> 中计算；
+            参数在 <code>train_epoch</code> 的 <code>scaler.step(optimizer)</code> 更新。
+          </p>
+        </div>
+      </div>
+
+      <div class="note">
+        最终可以把整个预训练理解为：
+        <strong>
+          文本 → token ids → input_ids/labels → batch → logits → shifted CE loss → backward → optimizer step
+        </strong>。
+        其中 <code>PretrainDataset</code> 负责数据变张量，
+        <code>forward</code> 负责 logits 和 loss，
+        <code>train_epoch</code> 负责训练循环和参数更新。
+      </div>
+    </section>
+
+  </main>
+</body>
+</html>
